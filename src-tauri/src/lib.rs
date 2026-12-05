@@ -1,13 +1,11 @@
 mod break_reminder;
+mod companion;
 mod focus_mode;
 mod timer;
 mod tray_icon;
 
 use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Mutex,
     time::{Duration, SystemTime},
 };
 use tauri::{
@@ -16,7 +14,6 @@ use tauri::{
     tray::TrayIconBuilder,
 };
 use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use timer::{Snapshot, Timer};
 
 #[tauri::command]
@@ -67,6 +64,10 @@ fn run_action(app: &tauri::AppHandle, id: &str) {
         {
             let _ = timer.action("set_duration", Some(minutes * 60), now);
             let _ = timer.action("start", None, now);
+        } else if id == "start_pomodoro" {
+            // Starts a fresh Pomodoro cycle, restarting one already in progress.
+            let _ = timer.action("pomodoro", None, now);
+            let _ = timer.action("start", None, now);
         } else {
             let _ = timer.action(id, None, now);
         }
@@ -76,7 +77,8 @@ fn run_action(app: &tauri::AppHandle, id: &str) {
 // Maps desktop-timer:// URLs such as start, pause, or preset/5 to an action id.
 fn url_action(host: &str, path: &str) -> Option<String> {
     match host {
-        "start" | "pause" | "toggle" | "reset" | "pomodoro" | "timer" | "settings" => {
+        "start" | "pause" | "toggle" | "reset" | "pomodoro" | "timer" | "toggle_pomodoro"
+        | "settings" => {
             Some(host.into())
         }
         "preset" => path
@@ -89,9 +91,108 @@ fn url_action(host: &str, path: &str) -> Option<String> {
     }
 }
 
+// Menu labels for the keyboard shortcuts. On Linux, GNOME runs them (see
+// install-linux.sh) with Control + Alt, so they don't take over Control + S
+// or Control + P in other apps.
+#[cfg(not(target_os = "linux"))]
+mod keys {
+    pub const TOGGLE: &str = "Ctrl+Space";
+    pub const POMODORO: &str = "Ctrl+P";
+    pub const RESET: &str = "Ctrl+0";
+    pub const FIVE: &str = "Ctrl+1";
+    pub const FIFTEEN: &str = "Ctrl+2";
+    pub const TWENTY_FIVE: &str = "Ctrl+3";
+    pub const SETTINGS: &str = "Ctrl+S";
+}
+#[cfg(target_os = "linux")]
+mod keys {
+    pub const TOGGLE: &str = "Ctrl+Alt+Space";
+    pub const POMODORO: &str = "Ctrl+Alt+P";
+    pub const RESET: &str = "Ctrl+Alt+0";
+    pub const FIVE: &str = "Ctrl+Alt+1";
+    pub const FIFTEEN: &str = "Ctrl+Alt+2";
+    pub const TWENTY_FIVE: &str = "Ctrl+Alt+3";
+    pub const SETTINGS: &str = "Ctrl+Alt+S";
+}
+
+fn open_urls(app: &tauri::AppHandle, urls: &[tauri::Url]) {
+    for url in urls {
+        if let Some(action) = url_action(url.host_str().unwrap_or_default(), url.path()) {
+            run_action(app, &action);
+        }
+    }
+}
+
+fn play_finished_sound() {
+    #[cfg(target_os = "macos")]
+    let command = ("/usr/bin/afplay", "/System/Library/Sounds/Glass.aiff");
+    #[cfg(target_os = "linux")]
+    let command = ("canberra-gtk-play", "--id=complete");
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    std::thread::spawn(move || {
+        // A missing player only means no sound.
+        let _ = std::process::Command::new(command.0)
+            .arg(command.1)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn register_shortcuts(app: &mut tauri::App) -> tauri::Result<()> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+    let shortcuts = [
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::Space), "toggle"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit1), "preset_5"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit2), "preset_15"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit3), "preset_25"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::KeyS), "settings"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit0), "reset"),
+        (Shortcut::new(Some(Modifiers::CONTROL), Code::KeyP), "toggle_pomodoro"),
+    ];
+    // Tracks held keys so key repeat does not fire an action twice.
+    let shortcuts_down: [AtomicBool; 7] = std::array::from_fn(|_| AtomicBool::new(false));
+    app.handle().plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(move |app, pressed_shortcut, event| {
+                let Some(index) = shortcuts
+                    .iter()
+                    .position(|(shortcut, _)| shortcut == pressed_shortcut)
+                else {
+                    return;
+                };
+                match event.state() {
+                    ShortcutState::Pressed => {
+                        if !shortcuts_down[index].swap(true, Ordering::Relaxed) {
+                            run_action(app, shortcuts[index].1);
+                        }
+                    }
+                    ShortcutState::Released => {
+                        shortcuts_down[index].store(false, Ordering::Relaxed);
+                    }
+                }
+            })
+            .build(),
+    )?;
+    for (shortcut, action) in shortcuts {
+        if let Err(error) = app.global_shortcut().register(shortcut) {
+            eprintln!("Could not register shortcut for {action}: {error}");
+        }
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Linux starts a new process for each desktop-timer:// link, and for each
+    // GNOME shortcut. This hands the link to the running app and exits.
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}));
+    builder
         .manage(Mutex::new(Timer::default()))
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![get_timer, timer_action, break_reminder::dismiss_break])
@@ -99,64 +200,33 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let shortcuts = [
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::Space), "toggle"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit1), "preset_5"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit2), "preset_15"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit3), "preset_25"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::KeyS), "settings"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::Digit0), "reset"),
-                (Shortcut::new(Some(Modifiers::CONTROL), Code::KeyP), "toggle_pomodoro"),
-            ];
-            // Tracks held keys so key repeat does not fire an action twice.
-            let shortcuts_down: [AtomicBool; 7] = std::array::from_fn(|_| AtomicBool::new(false));
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app, pressed_shortcut, event| {
-                        let Some(index) = shortcuts
-                            .iter()
-                            .position(|(shortcut, _)| shortcut == pressed_shortcut)
-                        else {
-                            return;
-                        };
-                        match event.state() {
-                            ShortcutState::Pressed => {
-                                if !shortcuts_down[index].swap(true, Ordering::Relaxed) {
-                                    run_action(app, shortcuts[index].1);
-                                }
-                            }
-                            ShortcutState::Released => {
-                                shortcuts_down[index].store(false, Ordering::Relaxed);
-                            }
-                        }
-                    })
-                    .build(),
-            )?;
-            for (shortcut, action) in shortcuts {
-                if let Err(error) = app.global_shortcut().register(shortcut) {
-                    eprintln!("Could not register shortcut for {action}: {error}");
-                }
+            // Wayland gives apps no global shortcuts; GNOME's own shortcuts open
+            // desktop-timer:// links instead.
+            #[cfg(not(target_os = "linux"))]
+            register_shortcuts(app)?;
+
+            // Installed packages register the scheme; this covers `tauri dev`.
+            #[cfg(all(target_os = "linux", debug_assertions))]
+            if let Err(error) = app.deep_link().register_all() {
+                eprintln!("Could not register desktop-timer:// links: {error}");
+            }
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| open_urls(&handle, &event.urls()));
+            // A link can also be what started the app.
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                open_urls(app.handle(), &urls);
             }
 
-            let handle = app.handle().clone();
-            app.deep_link().on_open_url(move |event| {
-                for url in event.urls() {
-                    if let Some(action) = url_action(url.host_str().unwrap_or_default(), url.path()) {
-                        run_action(&handle, &action);
-                    }
-                }
-            });
-
-            let toggle = MenuItem::with_id(app, "toggle", "Start", true, Some("Ctrl+Space"))?;
-            let pomodoro_mode = CheckMenuItem::with_id(app, "toggle_pomodoro", "Pomodoro mode", true, false, Some("Ctrl+P"))?;
-            let reset = MenuItem::with_id(app, "reset", "Reset", true, Some("Ctrl+0"))?;
-            let five = MenuItem::with_id(app, "preset_5", "Start 5 minutes", true, Some("Ctrl+1"))?;
+            let toggle = MenuItem::with_id(app, "toggle", "Start", true, Some(keys::TOGGLE))?;
+            let pomodoro_mode = CheckMenuItem::with_id(app, "toggle_pomodoro", "Pomodoro mode", true, false, Some(keys::POMODORO))?;
+            let reset = MenuItem::with_id(app, "reset", "Reset", true, Some(keys::RESET))?;
+            let five = MenuItem::with_id(app, "preset_5", "Start 5 minutes", true, Some(keys::FIVE))?;
             let fifteen =
-                MenuItem::with_id(app, "preset_15", "Start 15 minutes", true, Some("Ctrl+2"))?;
+                MenuItem::with_id(app, "preset_15", "Start 15 minutes", true, Some(keys::FIFTEEN))?;
             let twenty_five =
-                MenuItem::with_id(app, "preset_25", "Start 25 minutes", true, Some("Ctrl+3"))?;
+                MenuItem::with_id(app, "preset_25", "Start 25 minutes", true, Some(keys::TWENTY_FIVE))?;
             let settings =
-                MenuItem::with_id(app, "settings", "Timer settings…", true, Some("Ctrl+S"))?;
+                MenuItem::with_id(app, "settings", "Timer settings…", true, Some(keys::SETTINGS))?;
             let quit = MenuItem::with_id(app, "quit", "Quit Desktop Timer", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let separator2 = PredefinedMenuItem::separator(app)?;
@@ -175,7 +245,14 @@ pub fn run() {
                     &quit,
                 ],
             )?;
-            let tray = TrayIconBuilder::with_id("timer")
+            let tray = TrayIconBuilder::with_id("timer");
+            // macOS draws a system symbol; other platforms need an image or show nothing.
+            #[cfg(not(target_os = "macos"))]
+            let tray = match app.default_window_icon() {
+                Some(icon) => tray.icon(icon.clone()),
+                None => tray,
+            };
+            let tray = tray
                 .title("25:00")
                 .tooltip("Desktop Timer")
                 .menu(&menu)
@@ -185,6 +262,9 @@ pub fn run() {
             if let Err(error) = tray_icon::update(&tray, "clock") {
                 eprintln!("Could not set menu bar icon: {error}");
             }
+
+            let handle = app.handle().clone();
+            companion::start(move |action| run_action(&handle, action));
 
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -216,6 +296,7 @@ pub fn run() {
                             }
                             // Focus stays on while a timer or focus session runs, not during breaks.
                             focus_mode::set(snapshot.status == "running" && snapshot.phase == "focus");
+                            companion::update(&snapshot);
                             if previous_snapshot.as_ref() != Some(&snapshot) {
                                 let title = format!(
                                     "{:02}:{:02}",
@@ -261,12 +342,7 @@ pub fn run() {
                                     show_window(&app);
                                     let _ = app.emit("break-reminder-error", "Could not open the break reminder. Time to move and look around.");
                                 }
-                                #[cfg(target_os = "macos")]
-                                std::thread::spawn(|| {
-                                    let _ = std::process::Command::new("/usr/bin/afplay")
-                                        .arg("/System/Library/Sounds/Glass.aiff")
-                                        .status();
-                                });
+                                play_finished_sound();
                             }
                             let _ = done_tx.send(snapshot);
                         })
@@ -303,6 +379,7 @@ mod tests {
     fn urls_map_to_timer_actions() {
         assert_eq!(url_action("start", "").as_deref(), Some("start"));
         assert_eq!(url_action("pomodoro", "/").as_deref(), Some("pomodoro"));
+        assert_eq!(url_action("toggle_pomodoro", "").as_deref(), Some("toggle_pomodoro"));
         assert_eq!(url_action("preset", "/5").as_deref(), Some("preset_5"));
         assert_eq!(url_action("preset", "/0"), None);
         assert_eq!(url_action("preset", "/abc"), None);

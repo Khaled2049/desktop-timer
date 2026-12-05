@@ -25,6 +25,7 @@ pub fn show_break(app: &tauri::AppHandle) -> tauri::Result<()> {
         let label = format!("break-{index}");
         if let Some(window) = app.get_webview_window(&label) {
             window.show()?;
+            let _ = window.set_focus();
             continue;
         }
         let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
@@ -66,8 +67,23 @@ pub fn show_break(app: &tauri::AppHandle) -> tauri::Result<()> {
                     | NSWindowCollectionBehavior::FullScreenAuxiliary,
             );
         }
-        window.set_position(*monitor.position())?;
-        window.set_size(*monitor.size())?;
+        // Wayland ignores window positions and keep-on-top, so the reminder
+        // goes fullscreen on its monitor instead. That also covers the top bar.
+        #[cfg(target_os = "linux")]
+        {
+            use gtk::prelude::{GtkWindowExt, WidgetExt};
+            let native = window.gtk_window()?;
+            let screen = WidgetExt::screen(&native);
+            match screen {
+                Some(screen) => native.fullscreen_on_monitor(&screen, index as i32),
+                None => native.fullscreen(),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            window.set_position(*monitor.position())?;
+            window.set_size(*monitor.size())?;
+        }
     }
     Ok(())
 }

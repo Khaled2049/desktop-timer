@@ -5,12 +5,18 @@ use std::sync::{
 };
 
 // macOS has no API for Focus, so these user-made shortcuts do the switching.
+#[cfg(target_os = "macos")]
 const ON_SHORTCUT: &str = "Desktop Timer Focus On";
+#[cfg(target_os = "macos")]
 const OFF_SHORTCUT: &str = "Desktop Timer Focus Off";
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static QUEUE: OnceLock<Sender<bool>> = OnceLock::new();
 
+#[cfg(not(target_os = "macos"))]
+fn run(_active: bool) {}
+
+#[cfg(target_os = "macos")]
 fn run(active: bool) {
     let name = if active { ON_SHORTCUT } else { OFF_SHORTCUT };
     // Fails quietly when the shortcut does not exist, which keeps this opt-in.
