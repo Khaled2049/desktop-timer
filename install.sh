@@ -37,7 +37,10 @@ curl -fsSL -o "$DMG" "$DMG_URL"
 
 if [ -n "$SUMS_URL" ]; then
   curl -fsSL -o "$WORK/SHA256SUMS.txt" "$SUMS_URL"
-  (cd "$WORK" && shasum -a 256 -c SHA256SUMS.txt >/dev/null) || fail "The download did not match its checksum."
+  # The file also lists the Linux package, so check only the DMG's line.
+  grep " \*\{0,1\}$(basename "$DMG")\$" "$WORK/SHA256SUMS.txt" >"$WORK/dmg.sha256" ||
+    fail "SHA256SUMS.txt has no checksum for $(basename "$DMG")."
+  (cd "$WORK" && shasum -a 256 -c dmg.sha256 >/dev/null) || fail "The download did not match its checksum."
 fi
 
 mkdir "$MOUNT"
