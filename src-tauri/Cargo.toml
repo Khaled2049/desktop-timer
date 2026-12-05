@@ -1,7 +1,7 @@
 [package]
 name = "desktop-timer"
 version = "0.2.0"
-description = "A simple macOS menu bar countdown timer"
+description = "A menu bar countdown timer with Pomodoro sessions and break reminders"
 authors = ["you"]
 edition = "2024"
 
@@ -30,6 +30,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWind
 
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSString", "NSGeometry"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

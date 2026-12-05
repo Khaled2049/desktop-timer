@@ -17,6 +17,8 @@
 #dismiss-break:focus-visible { outline: 2px solid #59f7ef; outline-offset: 6px; }
 .break-hint { font-size: 12px; color: #9aacc6; margin-top: 24px; }
 #break-error { color: #ff90bb; font-size: 13px; }
+/* Without the macOS blur, a stronger dim keeps the desktop from competing with the prompt. */
+.break-screen.no-blur body { background: radial-gradient(ellipse at 50% 40%, rgba(9, 22, 32, .86), rgba(3, 5, 14, .94)); }
 @media (prefers-reduced-transparency: reduce) {
   .break-screen body { background: #090b14; }
 }

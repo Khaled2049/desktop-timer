@@ -1,7 +1,10 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { toggleShortcut } from "./platform";
 import { type TimerState, phaseNames, startLabel } from "./timer-state";
+
+document.querySelector<HTMLElement>("#toggle-shortcut")!.textContent = toggleShortcut;
 
 const countdown = document.querySelector<HTMLDivElement>("#countdown")!;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;

@@ -4,9 +4,11 @@
 
 # Desktop Timer
 
-A macOS menu bar timer with Pomodoro sessions and blurred reminders to move, stretch, and look around.
+A menu bar timer for macOS and Ubuntu with Pomodoro sessions and full-screen reminders to move, stretch, and look around.
 
 ## Install
+
+### macOS
 
 Requires macOS 11 or later. The current download supports **Apple Silicon** (M-series Macs).
 
@@ -22,6 +24,20 @@ curl -fsSL https://raw.githubusercontent.com/Khaled2049/desktop-timer/main/insta
 
 The app is not notarized. If macOS blocks the downloaded DMG, attempt to open it, then go to **System Settings → Privacy & Security → Open Anyway** if you trust the download. [Apple’s instructions](https://support.apple.com/en-us/102445).
 
+### Ubuntu
+
+Tested on Ubuntu 26.04 with GNOME on Wayland. Install [Rust](https://rustup.rs/) and [Node.js](https://nodejs.org/) 22.12+, then build and install from a checkout. Run it again to update:
+
+```sh
+git clone https://github.com/Khaled2049/desktop-timer.git
+cd desktop-timer
+./install-linux.sh
+```
+
+The script installs any missing build packages with `apt`, builds a `.deb`, installs it, and adds the keyboard shortcuts to GNOME. Start **Desktop Timer** from the app grid. Its icon and countdown appear in the top bar.
+
+To remove it: `sudo apt remove desktop-timer`, then delete the "Desktop Timer" entries in **Settings -> Keyboard -> Custom Shortcuts**.
+
 ## Use
 
 - **Control + Space** starts, pauses, or resumes the timer from any app.
@@ -34,21 +50,23 @@ The app is not notarized. If macOS blocks the downloaded DMG, attempt to open it
 
 Closing settings keeps the timer running. Quit from the menu bar to exit.
 
+**On Ubuntu** the shortcuts use **Control + Alt** instead of Control (for example **Control + Alt + Space**), so they don't take over Save and Print in other apps. GNOME runs them, because Wayland doesn't let apps listen for global keys. Change them in **Settings -> Keyboard -> Custom Shortcuts**. The reminder dims the screen instead of blurring it.
+
 ## Automate
 
-**Focus mode.** macOS does not let apps switch Focus directly, so Desktop Timer runs two shortcuts if you create them in the Shortcuts app:
+**Focus mode** (macOS only). macOS does not let apps switch Focus directly, so Desktop Timer runs two shortcuts if you create them in the Shortcuts app:
 
 - **Desktop Timer Focus On** — add a **Set Focus** action that turns a Focus on.
 - **Desktop Timer Focus Off** — add a **Set Focus** action that turns it off.
 
 The first runs when a timer or focus session starts. The second runs when it pauses, ends, or you quit. Breaks leave Focus off.
 
-**Shortcuts and scripts.** The installed app answers `desktop-timer://` links. Use them from an **Open URLs** action in Shortcuts, or from a terminal with `open`:
+**Shortcuts and scripts.** The installed app answers `desktop-timer://` links. Use them from an **Open URLs** action in Shortcuts, or from a terminal with `open` (`xdg-open` on Ubuntu):
 
 ```sh
 open desktop-timer://start       # also: pause, toggle, reset
 open desktop-timer://preset/10   # start a timer of 1 to 1440 minutes
-open desktop-timer://pomodoro    # or timer, to switch modes
+open desktop-timer://pomodoro    # or timer, to switch modes; toggle_pomodoro flips it
 open desktop-timer://settings
 ```
 
@@ -56,7 +74,7 @@ open desktop-timer://settings
 
 ## Develop
 
-Install [Node.js](https://nodejs.org/) 22.12+, [Rust](https://rustup.rs/), and Xcode Command Line Tools (`xcode-select --install`), then run:
+Install [Node.js](https://nodejs.org/) 22.12+, [Rust](https://rustup.rs/), and Xcode Command Line Tools (`xcode-select --install`) on macOS or [Tauri's Linux packages](https://v2.tauri.app/start/prerequisites/#linux) on Ubuntu, then run:
 
 ```sh
 npm ci
@@ -69,6 +87,6 @@ Build a macOS installer:
 APPLE_SIGNING_IDENTITY="-" npm run tauri build -- --bundles dmg
 ```
 
-Find the DMG in `src-tauri/target/release/bundle/dmg/`. Allow your terminal to control Finder in **Privacy & Security → Automation** if packaging requests it.
+Find the DMG in `src-tauri/target/release/bundle/dmg/`. On Ubuntu, `npm run tauri build -- --bundles deb` puts a `.deb` in `src-tauri/target/release/bundle/deb/`. Allow your terminal to control Finder in **Privacy & Security → Automation** if packaging requests it.
 
 Bug reports and pull requests are welcome. If Desktop Timer helps you take better breaks, [give it a ⭐](https://github.com/Khaled2049/desktop-timer)!

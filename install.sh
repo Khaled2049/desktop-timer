@@ -11,7 +11,8 @@ fail() {
   exit 1
 }
 
-[ "$(uname -s)" = "Darwin" ] || fail "Desktop Timer only runs on macOS."
+[ "$(uname -s)" = "Linux" ] && fail "On Linux, clone the repository and run ./install-linux.sh."
+[ "$(uname -s)" = "Darwin" ] || fail "This installer only supports macOS."
 [ "$(uname -m)" = "arm64" ] || fail "This download only supports Apple Silicon Macs."
 [ -d "$INSTALL_DIR" ] && [ -w "$INSTALL_DIR" ] || fail "Cannot write to $INSTALL_DIR."
 
