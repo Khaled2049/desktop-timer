@@ -52,6 +52,8 @@ open desktop-timer://pomodoro    # or timer, to switch modes
 open desktop-timer://settings
 ```
 
+**Desk companion.** Plug in an ESP32-C3 SuperMini with two LEDs, red for focus and green for breaks, that dim as the session runs, plus a start/pause button and a Pomodoro button. Desktop Timer finds it automatically. See [esp32/README.md](esp32/README.md) for parts, wiring, and setup.
+
 ## Develop
 
 Install [Node.js](https://nodejs.org/) 22.12+, [Rust](https://rustup.rs/), and Xcode Command Line Tools (`xcode-select --install`), then run:

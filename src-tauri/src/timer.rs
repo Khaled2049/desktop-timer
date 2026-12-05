@@ -330,6 +330,25 @@ mod tests {
     }
 
     #[test]
+    fn pomodoro_then_start_restarts_a_cycle_in_progress() {
+        let now = SystemTime::UNIX_EPOCH;
+        let mut timer = Timer::default();
+        timer.action("pomodoro", None, now).unwrap();
+        timer.action("start", None, now).unwrap();
+        let later = now + Duration::from_secs(1500);
+        assert!(timer.tick(later));
+        timer.action("start", None, later).unwrap();
+        assert_eq!(timer.snapshot(later).phase, "short_break");
+        timer.action("pomodoro", None, later).unwrap();
+        timer.action("start", None, later).unwrap();
+        let snapshot = timer.snapshot(later);
+        assert_eq!(snapshot.phase, "focus");
+        assert_eq!(snapshot.status, "running");
+        assert_eq!(snapshot.remaining_seconds, 1500);
+        assert_eq!(snapshot.completed_sessions, 0);
+    }
+
+    #[test]
     fn rejects_invalid_durations_without_changing_timer() {
         let now = SystemTime::UNIX_EPOCH;
         let mut timer = Timer::default();

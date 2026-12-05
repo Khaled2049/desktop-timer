@@ -1,4 +1,5 @@
 mod break_reminder;
+mod companion;
 mod focus_mode;
 mod timer;
 mod tray_icon;
@@ -66,6 +67,10 @@ fn run_action(app: &tauri::AppHandle, id: &str) {
             .and_then(|s| s.parse::<u64>().ok())
         {
             let _ = timer.action("set_duration", Some(minutes * 60), now);
+            let _ = timer.action("start", None, now);
+        } else if id == "start_pomodoro" {
+            // Starts a fresh Pomodoro cycle, restarting one already in progress.
+            let _ = timer.action("pomodoro", None, now);
             let _ = timer.action("start", None, now);
         } else {
             let _ = timer.action(id, None, now);
@@ -187,6 +192,9 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
+            companion::start(move |action| run_action(&handle, action));
+
+            let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut previous: Option<Snapshot> = None;
                 loop {
@@ -216,6 +224,7 @@ pub fn run() {
                             }
                             // Focus stays on while a timer or focus session runs, not during breaks.
                             focus_mode::set(snapshot.status == "running" && snapshot.phase == "focus");
+                            companion::update(&snapshot);
                             if previous_snapshot.as_ref() != Some(&snapshot) {
                                 let title = format!(
                                     "{:02}:{:02}",
