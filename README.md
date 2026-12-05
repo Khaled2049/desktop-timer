@@ -36,6 +36,8 @@ cd desktop-timer
 
 The script installs any missing build packages with `apt`, builds a `.deb`, installs it, and adds the keyboard shortcuts to GNOME. Start **Desktop Timer** from the app grid. Its icon and countdown appear in the top bar.
 
+Or skip the build: download the `.deb` from the [latest release](https://github.com/Khaled2049/desktop-timer/releases/latest) and run `sudo apt install ./Desktop-Timer-*-amd64.deb`. Then add the shortcuts yourself in **Settings -> Keyboard -> Custom Shortcuts**, with commands such as `desktop-timer desktop-timer://toggle`.
+
 To remove it: `sudo apt remove desktop-timer`, then delete the "Desktop Timer" entries in **Settings -> Keyboard -> Custom Shortcuts**.
 
 ## Use
