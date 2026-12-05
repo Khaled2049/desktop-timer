@@ -70,7 +70,19 @@ open desktop-timer://pomodoro    # or timer, to switch modes; toggle_pomodoro fl
 open desktop-timer://settings
 ```
 
-**Desk companion.** Plug in an ESP32-C3 SuperMini with two LEDs, red for focus and green for breaks, that dim as the session runs, plus a start/pause button and a Pomodoro button. Desktop Timer finds it automatically. See [esp32/README.md](esp32/README.md) for parts, wiring, and setup.
+## Desk companion
+
+<p align="center">
+  <img src="esp32/companion.jpg" alt="ESP32-C3 SuperMini on a breadboard with a lit red LED, a green LED, and two push buttons" width="600">
+</p>
+
+An ESP32-C3 SuperMini on your desk shows the timer at a glance and gives it two physical buttons. It works on macOS and Ubuntu.
+
+- **Red** lights during focus and plain timers, **green** during breaks. The lit LED starts bright and dims as time runs out.
+- It glows softly when idle, breathes while paused, and blinks when time is up.
+- One button starts or pauses the timer. The other starts a fresh Pomodoro cycle.
+
+Plug it in over USB and Desktop Timer finds it within a few seconds. It needs two LEDs, two resistors and two buttons. See [esp32/README.md](esp32/README.md) for parts, wiring and flashing.
 
 ## Develop
 

@@ -2,10 +2,12 @@
 
 An ESP32-C3 SuperMini that sits on your desk, plugged in over USB, showing what Desktop Timer is doing.
 
+![ESP32-C3 SuperMini on a breadboard with a lit red LED, a green LED, and two push buttons](companion.jpg)
+
 - **Red** lights during focus sessions and plain timers. **Green** lights during breaks.
 - While running, the lit LED starts bright and dims as time drains.
-- It breathes slowly while paused, glows dimly when idle, and blinks when time is up.
-- The **start/pause** button works like Control + Space.
+- It breathes slowly while paused, glows softly when idle, and blinks when time is up.
+- The **start/pause** button works like Control + Space (Control + Alt + Space on Ubuntu).
 - The **Pomodoro** button starts a fresh Pomodoro cycle, or restarts the one in progress.
 - When Desktop Timer quits or the computer sleeps, the LEDs fade out within a few seconds.
 
@@ -44,9 +46,14 @@ If the upload can't find the board, hold BOOT, tap RESET, release BOOT, and try 
 
 In the Arduino IDE instead: copy `src/main.cpp` to `esp32-companion/esp32-companion.ino`, choose the **ESP32C3 Dev Module** board, set **USB CDC On Boot** to **Enabled**, and upload.
 
-Then open Desktop Timer. It finds the board by itself, and an LED lights up within a few seconds.
+Then open Desktop Timer. It finds the board by itself, and the red LED glows softly within a few seconds. Press the start/pause button and it turns bright.
 
-Close any serial monitor before using Desktop Timer, because only one program can hold the port at a time.
+If the LEDs stay dark:
+
+- Check that Desktop Timer is running. The LEDs only light while the app is connected.
+- Close any serial monitor. Only one program can use the port at a time.
+- On Linux, check that you're in the `dialout` group (see below).
+- Test the LEDs without the app: in a serial monitor, send `running focus 1500 1500` for red or `running short_break 300 300` for green. Send it again every second or two, or the LED fades out.
 
 ### Linux
 
